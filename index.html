@@ -1,0 +1,160 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Car Comparison AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet"></script>
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: #101820;
+      color: #f2f2f2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 1rem;
+    }
+    video {
+      width: 90%;
+      max-width: 400px;
+      border-radius: 12px;
+      margin: 10px 0;
+      box-shadow: 0 0 20px rgba(0,0,0,0.4);
+    }
+    canvas {
+      display: none;
+    }
+    button {
+      background: #ffcc00;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 20px;
+      margin: 5px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    button:hover {
+      background: #ffd633;
+    }
+    #output {
+      margin-top: 15px;
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: #00e676;
+    }
+    #modelState {
+      margin: 10px 0;
+      color: #ff9800;
+    }
+  </style>
+</head>
+<body>
+  <h1>🚗 Car Comparison AI</h1>
+  <p id="modelState">Loading model...</p>
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas"></canvas>
+  <div>
+    <button id="startBtn">Start Camera</button>
+    <button id="stopBtn" disabled>Stop Camera</button>
+    <button id="snapBtn" disabled>Take Snapshot</button>
+  </div>
+  <div id="output"></div>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const snapBtn = document.getElementById('snapBtn');
+    const output = document.getElementById('output');
+    const modelState = document.getElementById('modelState');
+
+    let stream = null;
+    let model = null;
+
+    // Load MobileNet model
+    async function loadModel() {
+      try {
+        model = await mobilenet.load();
+        modelState.textContent = "✅ Model loaded successfully";
+        snapBtn.disabled = false;
+      } catch (e) {
+        console.error(e);
+        modelState.textContent = "❌ Model failed to load";
+      }
+    }
+
+    // Start rear camera
+    async function startCamera() {
+      if (stream) stopCamera();
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        snapBtn.disabled = false;
+        modelState.textContent = "📷 Rear camera active";
+      } catch (e) {
+        alert("Camera access failed. Check browser permissions.");
+        console.error(e);
+      }
+    }
+
+    // Stop camera
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      snapBtn.disabled = true;
+      modelState.textContent = "Camera stopped";
+    }
+
+    // Take snapshot and classify
+    async function takeSnapshot() {
+      if (!model || !video.srcObject) {
+        output.textContent = "Model not loaded or camera not started";
+        return;
+      }
+
+      const w = canvas.width = video.videoWidth;
+      const h = canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, w, h);
+
+      const predictions = await model.classify(canvas);
+      console.log(predictions);
+
+      if (predictions && predictions.length > 0) {
+        const car = predictions[0];
+        output.innerHTML = `
+          🚘 <strong>${car.className}</strong><br>
+          Confidence: ${(car.probability * 100).toFixed(2)}%
+        `;
+      } else {
+        output.textContent = "No car detected";
+      }
+    }
+
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+    snapBtn.addEventListener('click', takeSnapshot);
+
+    loadModel();
+  </script>
+</body>
+</html>
